@@ -21,22 +21,9 @@ let jwtOptions = {
   secretOrKey: process.env.SECRET_KEY,
 }
 
-let strategy = new JwtStrategy(jwtOptions, function (jwt_payload, next) {
-  console.log('payload received', jwt_payload)
-
-  if (jwt_payload) {
-    next(null, {
-      _id: jwt_payload._id,
-      userName: jwt_payload.userName,
-      fullName: jwt_payload.fullName,
-      role: jwt_payload.role,
-    })
-  } else {
-    next(null, false)
-  }
-})
-
-passport.use(strategy)
+const { playerAccess, verifyClaims } = require('./modules/playerAccess')
+const authorizePlayer = playerAccess(passport)
+passport.use(new JwtStrategy(jwtOptions, verifyClaims))
 app.use(passport.initialize())
 const corsOptions = {
   origin: function (origin, callback) {
@@ -80,7 +67,7 @@ app.use((req, res, next) => {
 
 app.put(
   '/api/listings/:playerName',
-  passport.authenticate('jwt', { session: false }),
+  authorizePlayer,
   async (req, res) => {
     try {
       const { playerName } = req.params
@@ -93,7 +80,6 @@ app.put(
           .status(400)
           .json({ message: 'objID is required as a query parameter.' })
       }
-      console.log('put req:', req.body)
       // Verify that the playerName exists in the Biddinglist
       if (!db.Biddinglist[playerName]) {
         return res.status(404).json({ message: 'Player collection not found' })
@@ -101,7 +87,6 @@ app.put(
 
       // Use the specified collection and update the document by ID
       const updatedBidding = await db.updateBid(playerName, objID, updateData)
-      console.log(updatedBidding)
       if (updatedBidding) {
         res.status(200).json(updatedBidding)
       } else {
@@ -124,7 +109,8 @@ app.post('/api/login', (req, res) => {
         role: user.role,
       }
 
-      let token = jwt.sign(payload, jwtOptions.secretOrKey)
+      const token = jwt.sign(payload, jwtOptions.secretOrKey, { expiresIn: '24h' })
+      res.set('Cache-Control', 'no-store')
 
       res.json({ message: 'login successful', token: token })
     })
@@ -147,7 +133,7 @@ app.get('/api/listing/test/:objID', async (req, res) => {
   }
 })
 
-app.get('/api/listings/:playerName', async (req, res) => {
+app.get('/api/listings/:playerName', authorizePlayer, async (req, res) => {
   try {
     const { objID } = req.query
     let listing
@@ -178,10 +164,9 @@ app.get('/ping', (req, res) => {
 
 app.post(
   '/api/listings/:playerName',
-  passport.authenticate('jwt', { session: false }),
+  authorizePlayer,
   async (req, res) => {
     try {
-      console.log(req.body)
       const listing = await db.addNewResponse(req)
       res.status(201).json(listing)
     } catch (error) {

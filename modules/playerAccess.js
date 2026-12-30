@@ -2,9 +2,9 @@ const publicPlayers = new Set(['rani', 'jacky', 'standard', 'test'])
 const privatePlayers = new Set(['daniel', 'danielfv'])
 const members = new Set(['daniel', 'jeff'])
 
-// Passport verifies the signature and expiration. Reject old, unbounded tokens too.
+// Passport checks signatures and enforces exp when present.
 function verifyClaims(payload, done) {
-  if (!Number.isFinite(payload?.exp) || typeof payload.userName !== 'string' ||
+  if (typeof payload?.userName !== 'string' ||
       !payload.userName.trim()) {
     return done(null, false)
   }

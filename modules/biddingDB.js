@@ -1,3 +1,4 @@
+const { addBid } = require('./addBid')
 const mongoose = require('mongoose')
 const BiddingSchema = require('./biddingSchema')
 
@@ -157,35 +158,7 @@ module.exports = class BiddingDB {
   }
 */
   async addNewResponse(req) {
-    try {
-      const newbid = new this.Biddinglist[req.params.playerName](req.body)
-
-      let reversePreSeq = req.body.previous_seq.slice().reverse()
-      for (const bidID of reversePreSeq) {
-        let lastbid =
-          await this.Biddinglist[req.params.playerName].findById(bidID)
-        console.log(lastbid.bidName)
-        if (!lastbid.universal) {
-          for (const responseID of lastbid.response) {
-            const responseBid = await this.getBidByID(
-              req.params.playerName,
-              responseID,
-            )
-            if (responseBid.bidName === req.body.bidName) {
-              throw new Error('this bid already exist!')
-            }
-          }
-          lastbid.response.push(newbid._id)
-          lastbid.save()
-          break
-        }
-      }
-
-      // console.log('here,', newbid, req.params.playerName)
-      return newbid.save()
-    } catch (error) {
-      console.error('Error saving bid:', error)
-    }
+    return addBid(this.Biddinglist[req.params.playerName], req.body)
   }
 
   // addNewResponse(player, bidsArray, newBidData) {

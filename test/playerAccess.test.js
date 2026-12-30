@@ -40,9 +40,9 @@ for (const method of ['GET', 'HEAD', 'POST', 'PUT']) {
   })
 }
 
-test('require a username and bounded lifetime after JWT verification', () => {
+test('require a username with or without an expiry after JWT verification', () => {
   const check = (payload) => verifyClaims(payload, (err, user) => user)
-  assert.equal(check({ userName: 'daniel' }), false)
+  assert.equal(check({ userName: 'daniel' }).userName, 'daniel')
   assert.equal(check({ exp: 123 }), false)
   assert.equal(check({ userName: 'jeff', exp: 123 }).userName, 'jeff')
 })

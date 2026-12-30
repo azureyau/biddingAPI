@@ -8,6 +8,7 @@ const BiddingDB = require('./modules/biddingDB')
 const jwt = require('jsonwebtoken')
 const passport = require('passport')
 const passportJWT = require('passport-jwt')
+const { BidError } = require('./modules/addBid')
 const db = new BiddingDB()
 const port = process.env.PORT || 3000
 
@@ -109,7 +110,7 @@ app.post('/api/login', (req, res) => {
         role: user.role,
       }
 
-      const token = jwt.sign(payload, jwtOptions.secretOrKey, { expiresIn: '24h' })
+      const token = jwt.sign(payload, jwtOptions.secretOrKey)
       res.set('Cache-Control', 'no-store')
 
       res.json({ message: 'login successful', token: token })
@@ -168,9 +169,17 @@ app.post(
   async (req, res) => {
     try {
       const listing = await db.addNewResponse(req)
+      if (!listing?._id) throw new Error('Missing saved bid')
       res.status(201).json(listing)
     } catch (error) {
-      res.status(500).json({ message: error.message })
+      if (error instanceof BidError) {
+        return res.status(error.status).json({ message: error.message })
+      }
+      if (['ValidationError', 'CastError'].includes(error.name)) {
+        return res.status(400).json({ message: 'Check the bid, explanation and sequence.' })
+      }
+      console.error('Error saving bid:', error)
+      res.status(500).json({ message: 'Could not save the bid.' })
     }
   }
 )

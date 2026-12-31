@@ -15,6 +15,8 @@ const port = process.env.PORT || 3000
 
 const { logFailures, apiError } = require('./modules/apiErrors')
 app.use(logFailures)
+// Template trees include nested explanations. Keep the smaller limit for other routes.
+app.use('/api/templates', express.json({ limit: '3mb' }))
 app.use(express.json())
 let ExtractJwt = passportJWT.ExtractJwt
 let JwtStrategy = passportJWT.Strategy
@@ -68,6 +70,9 @@ function validateId(req, res, next) {
   }
   next()
 }
+
+const { registerTemplates } = require('./modules/templates')
+registerTemplates(app, authorizePlayer, db)
 
 const { branchHandler } = require('./modules/deleteBranch')
 app.post('/api/listings/:playerName/delete-preview', authorizePlayer, validateId, branchHandler(db, false))

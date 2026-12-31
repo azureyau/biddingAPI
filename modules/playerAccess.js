@@ -38,4 +38,8 @@ function playerAccess(passport) {
   }
 }
 
-module.exports = { playerAccess, verifyClaims }
+function allowedProfiles(userName) {
+  return members.has(userName) ? [...publicPlayers, ...privatePlayers] : [...publicPlayers]
+}
+
+module.exports = { playerAccess, verifyClaims, allowedProfiles }

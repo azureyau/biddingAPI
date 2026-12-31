@@ -19,4 +19,4 @@ function explanationFields({ body, user }) {
   return { meaning: body.meaning, ...bidMetadata(user) }
 }
 
-module.exports = { newBidFields, explanationFields }
+module.exports = { newBidFields, explanationFields, bidMetadata }

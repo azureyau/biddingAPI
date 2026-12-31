@@ -1,6 +1,7 @@
 const { newBidFields } = require('./bidFields')
 const { addBid } = require('./addBid')
 const mongoose = require('mongoose')
+const { templateModel } = require('./templates')
 const BiddingSchema = require('./biddingSchema')
 
 module.exports = class BiddingDB {
@@ -21,6 +22,7 @@ module.exports = class BiddingDB {
         reject(err)
       })
       db.once('open', () => {
+        this.templates = templateModel(db, mongoose.Schema)
         this.Biddinglist['standard'] = db.model(
           'standardbiddings',
           BiddingSchema,

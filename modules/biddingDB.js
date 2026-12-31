@@ -1,3 +1,4 @@
+const { newBidFields } = require('./bidFields')
 const { addBid } = require('./addBid')
 const mongoose = require('mongoose')
 const BiddingSchema = require('./biddingSchema')
@@ -158,7 +159,7 @@ module.exports = class BiddingDB {
   }
 */
   async addNewResponse(req) {
-    return addBid(this.Biddinglist[req.params.playerName], req.body)
+    return addBid(this.Biddinglist[req.params.playerName], newBidFields(req))
   }
 
   // addNewResponse(player, bidsArray, newBidData) {

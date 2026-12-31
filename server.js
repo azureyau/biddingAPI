@@ -9,6 +9,7 @@ const jwt = require('jsonwebtoken')
 const passport = require('passport')
 const passportJWT = require('passport-jwt')
 const { BidError } = require('./modules/addBid')
+const { explanationFields } = require('./modules/bidFields')
 const db = new BiddingDB()
 const port = process.env.PORT || 3000
 
@@ -73,7 +74,10 @@ app.put(
     try {
       const { playerName } = req.params
       const { objID } = req.query
-      const updateData = req.body
+      const updateData = explanationFields(req)
+      if (!updateData) {
+        return res.status(400).json({ message: 'Enter an explanation.' })
+      }
 
       // Validate parameters
       if (!objID) {

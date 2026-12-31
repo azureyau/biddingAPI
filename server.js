@@ -69,6 +69,10 @@ function validateId(req, res, next) {
   next()
 }
 
+const { branchHandler } = require('./modules/deleteBranch')
+app.post('/api/listings/:playerName/delete-preview', authorizePlayer, validateId, branchHandler(db, false))
+app.delete('/api/listings/:playerName', authorizePlayer, validateId, branchHandler(db, true))
+
 app.put(
   '/api/listings/:playerName',
   authorizePlayer,

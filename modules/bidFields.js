@@ -9,7 +9,8 @@ function bidMetadata(user) {
 }
 
 function newBidFields({ body, user }) {
-  return { ...body, ...bidMetadata(user) }
+  const { bidName, meaning, previous_seq, fv, uf, vul, non_vul } = body ?? {}
+  return { bidName, meaning, previous_seq, fv, uf, vul, non_vul, ...bidMetadata(user) }
 }
 
 function explanationFields({ body, user }) {

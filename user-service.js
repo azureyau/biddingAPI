@@ -1,6 +1,13 @@
 const bcrypt = require('bcryptjs')
 const mongoose = require('mongoose')
 const UserSchema = require('./modules/userSchema')
+const { sessionVerifier, revokeAll } = require('./modules/sessions')
+let User
+
+module.exports.verifySession = sessionVerifier((id) =>
+  User.findById(id).select('userName sessionVersion').lean().exec())
+module.exports.revokeAll = (user) => revokeAll(User, user)
+
 module.exports.connect = function () {
   return new Promise(function (resolve, reject) {
     let db = mongoose.createConnection(process.env.MONGODB_CONN_STRING, {
@@ -50,26 +57,9 @@ module.exports.registerUser = function (userData) {
   })
 }
 
-module.exports.checkUser = function (userData) {
-  return new Promise(function (resolve, reject) {
-    User.find({ userName: userData.userName })
-      .limit(1)
-      .exec()
-      .then((users) => {
-        if (users.length == 0) {
-          reject('Unable to find user ' + userData.userName)
-        } else {
-          bcrypt.compare(userData.password, users[0].password).then((res) => {
-            if (res === true) {
-              resolve(users[0])
-            } else {
-              reject('Incorrect password for user ' + userData.userName)
-            }
-          })
-        }
-      })
-      .catch(() => {
-        reject('Unable to find user ' + userData.userName)
-      })
-  })
+module.exports.checkUser = async function (userData) {
+  if (typeof userData?.userName !== 'string' || typeof userData.password !== 'string') return null
+  const user = await User.findOne({ userName: userData.userName }).exec()
+  if (!user || !await bcrypt.compare(userData.password, user.password)) return null
+  return user
 }

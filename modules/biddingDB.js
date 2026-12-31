@@ -228,27 +228,19 @@ module.exports = class BiddingDB {
   }
 
   async getObjResponse(playerName, objID) {
-    try {
-      const obj = await this.Biddinglist[playerName]
-        .findById(objID)
-        .populate({ path: 'response', model: `${playerName}biddings` })
-      if (!obj) {
-        throw new Error('Object not found')
-      }
-      const responseList = obj.response
-
-      const universalListings = await this.Biddinglist[playerName].find({
-        universal: true,
-      })
-
-      // Combine both responseList and universalListings
-      const combinedResults = [...responseList, ...universalListings]
-
-      return combinedResults
-    } catch (error) {
-      console.error('Error fetching object responses:', error)
-      throw error // Rethrow or handle the error as needed
+    const obj = await this.Biddinglist[playerName]
+      .findById(objID)
+      .populate({ path: 'response', model: `${playerName}biddings` })
+    if (!obj) {
+      return null
     }
+    const responseList = obj.response
+    const universalListings = await this.Biddinglist[playerName].find({
+      universal: true,
+    })
+    // Combine both responseList and universalListings
+    const combinedResults = [...responseList, ...universalListings]
+    return combinedResults
   }
 
   async getStartBid(playerName) {

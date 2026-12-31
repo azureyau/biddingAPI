@@ -8,6 +8,7 @@ let UserSchema = new Schema({
     unique: true,
   },
   password: String,
+  sessionVersion: { type: Number, default: 0 },
   fullName: String,
   role: String,
 })

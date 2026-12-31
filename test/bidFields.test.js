@@ -31,3 +31,13 @@ test('invalid edits cannot change attribution', () => {
     assert.equal(explanationFields({ body: { meaning }, user: { userName: 'jeff' } }), null)
   }
 })
+
+test('clients cannot set identity, universal flags or response links when adding', () => {
+  const fields = newBidFields({
+    body: { _id: 'other', response: ['other'], universal: true, opp_bid: true, $set: {} },
+    user: { userName: 'jeff' },
+  })
+  for (const key of ['_id', 'response', 'universal', 'opp_bid', '$set']) {
+    assert.equal(Object.hasOwn(fields, key), false)
+  }
+})

@@ -13,6 +13,8 @@ const { explanationFields } = require('./modules/bidFields')
 const db = new BiddingDB()
 const port = process.env.PORT || 3000
 
+const { logFailures, apiError } = require('./modules/apiErrors')
+app.use(logFailures)
 app.use(express.json())
 let ExtractJwt = passportJWT.ExtractJwt
 let JwtStrategy = passportJWT.Strategy
@@ -23,9 +25,9 @@ let jwtOptions = {
   secretOrKey: process.env.SECRET_KEY,
 }
 
-const { playerAccess, verifyClaims } = require('./modules/playerAccess')
+const { playerAccess } = require('./modules/playerAccess')
 const authorizePlayer = playerAccess(passport)
-passport.use(new JwtStrategy(jwtOptions, verifyClaims))
+passport.use(new JwtStrategy(jwtOptions, userService.verifySession))
 app.use(passport.initialize())
 const corsOptions = {
   origin: function (origin, callback) {
@@ -38,11 +40,12 @@ const corsOptions = {
     if (!origin || allowedOrigins.includes(origin)) {
       callback(null, true)
     } else {
-      callback(new Error('Not allowed by CORS'))
+      callback(Object.assign(new Error('Origin denied'), { status: 403 }))
     }
   },
   methods: ['GET', 'POST', 'PUT', 'DELETE'],
   allowedHeaders: ['Content-Type', 'Authorization'],
+  exposedHeaders: ['X-Request-ID'],
 }
 app.use((req, res, next) => {
   if (req.method === 'GET') {
@@ -50,27 +53,27 @@ app.use((req, res, next) => {
       origin: corsOptions.origin,
       methods: ['GET'],
       allowedHeaders: corsOptions.allowedHeaders,
+      exposedHeaders: corsOptions.exposedHeaders,
     })(req, res, next)
   } else {
     cors(corsOptions)(req, res, next) // Apply CORS for non-GET requests
   }
 })
 
-// app.post('/api/register', (req, res) => {
-//   userService
-//     .registerUser(req.body)
-//     .then((msg) => {
-//       res.json({ message: msg })
-//     })
-//     .catch((msg) => {
-//       res.status(422).json({ message: msg })
-//     })
-// })
+function validateId(req, res, next) {
+  const id = req.params.objID ?? req.query.objID
+  if (id === undefined && ['GET', 'HEAD'].includes(req.method)) return next()
+  if (typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id)) {
+    return res.status(400).json({ message: 'Enter a valid bid ID.' })
+  }
+  next()
+}
 
 app.put(
   '/api/listings/:playerName',
   authorizePlayer,
-  async (req, res) => {
+  validateId,
+  async (req, res, next) => {
     try {
       const { playerName } = req.params
       const { objID } = req.query
@@ -79,12 +82,6 @@ app.put(
         return res.status(400).json({ message: 'Enter an explanation.' })
       }
 
-      // Validate parameters
-      if (!objID) {
-        return res
-          .status(400)
-          .json({ message: 'objID is required as a query parameter.' })
-      }
       // Verify that the playerName exists in the Biddinglist
       if (!db.Biddinglist[playerName]) {
         return res.status(404).json({ message: 'Player collection not found' })
@@ -98,35 +95,38 @@ app.put(
         res.status(404).json({ message: 'Document not found' })
       }
     } catch (error) {
-      res.status(500).json({ message: error.message })
+      next(error)
     }
   }
 )
 
-app.post('/api/login', (req, res) => {
-  userService
-    .checkUser(req.body)
-    .then((user) => {
-      let payload = {
-        _id: user._id,
-        userName: user.userName,
-        fullName: user.fullName,
-        role: user.role,
-      }
-
-      const token = jwt.sign(payload, jwtOptions.secretOrKey)
-      res.set('Cache-Control', 'no-store')
-
-      res.json({ message: 'login successful', token: token })
-    })
-    .catch((msg) => {
-      res.status(422).json({ message: msg })
-    })
+app.post('/api/login', async (req, res, next) => {
+  try {
+    const user = await userService.checkUser(req.body)
+    if (!user) return res.status(422).json({ message: 'Invalid username or password.' })
+    const { _id, userName, fullName, role, sessionVersion = 0 } = user
+    const token = jwt.sign({ _id, userName, fullName, role, sessionVersion }, jwtOptions.secretOrKey)
+    res.set('Cache-Control', 'no-store')
+    res.json({ message: 'login successful', token })
+  } catch (error) {
+    next(error)
+  }
 })
 
-app.get('/api/listing/test/:objID', async (req, res) => {
+app.post('/api/sessions/revoke-all', passport.authenticate('jwt', { session: false }),
+  async (req, res, next) => {
+    try {
+      res.set('Cache-Control', 'no-store')
+      if (!await userService.revokeAll(req.user)) return res.sendStatus(401)
+      res.status(204).end()
+    } catch (error) {
+      next(error)
+    }
+  }
+)
+
+app.get('/api/listing/test/:objID', validateId, async (req, res, next) => {
   try {
-    console.log(req.params.objID)
     const obj = await db.getBidByID('standard', req.params.objID)
     if (obj) {
       res.status(200).json(obj)
@@ -134,11 +134,11 @@ app.get('/api/listing/test/:objID', async (req, res) => {
       res.status(404).json({ message: 'data not found' })
     }
   } catch (error) {
-    res.status(500).json({ message: error })
+    next(error)
   }
 })
 
-app.get('/api/listings/:playerName', authorizePlayer, async (req, res) => {
+app.get('/api/listings/:playerName', authorizePlayer, validateId, async (req, res, next) => {
   try {
     const { objID } = req.query
     let listing
@@ -151,15 +151,14 @@ app.get('/api/listings/:playerName', authorizePlayer, async (req, res) => {
     if (listing) {
       res.status(200).json(listing)
     } else {
-      console.log('data note found')
       res.status(404).json({ message: 'data not found' })
     }
   } catch (error) {
-    res.status(500).json({ message: error })
+    next(error)
   }
 })
 
-app.get('/', async (req, res) => {
+app.get('/', async (req, res, next) => {
   res.sendFile(path.join(__dirname, 'test.json'))
 })
 
@@ -170,7 +169,7 @@ app.get('/ping', (req, res) => {
 app.post(
   '/api/listings/:playerName',
   authorizePlayer,
-  async (req, res) => {
+  async (req, res, next) => {
     try {
       const listing = await db.addNewResponse(req)
       if (!listing?._id) throw new Error('Missing saved bid')
@@ -182,39 +181,31 @@ app.post(
       if (['ValidationError', 'CastError'].includes(error.name)) {
         return res.status(400).json({ message: 'Check the bid, explanation and sequence.' })
       }
-      console.error('Error saving bid:', error)
-      res.status(500).json({ message: 'Could not save the bid.' })
+      next(error)
     }
   }
 )
 
-// app.post('/api/listings/1', async (req, res) => {
-//   try {
-//     const listing = await db.addNewResponse(
-//       req.body.playerName,
-//       req.body.bidSequence,
-//       req.body.newBid
-//     )
-//     res.status(201).json(listing)
-//   } catch (error) {
-//     res.status(500).json({ message: error.message })
-//   }
-// })
-
-Promise.all([
-  db.initialize(process.env.MONGODB_CONN_STRING),
-  userService.connect(),
-])
-  .then(() => {
-    app.listen(port, () => {
-      console.log(`Server is running on port ${port}`)
-    })
-  })
-  .catch((err) => {
-    console.error('Error initializing databases:', err)
-    process.exit(1) // Exit the application if initialization fails
-  })
+app.use(apiError)
 
 app.use((req, res) => {
   res.status(404).json({ message: '404: Page Not Found' })
 })
+
+module.exports = app
+
+if (require.main === module) {
+  Promise.all([
+    db.initialize(process.env.MONGODB_CONN_STRING),
+    userService.connect(),
+  ])
+    .then(() => {
+      app.listen(port, () => {
+        console.log(`Server is running on port ${port}`)
+      })
+    })
+    .catch((err) => {
+      console.error('Error initializing databases:', err.name)
+      process.exit(1) // Exit the application if initialization fails
+    })
+}

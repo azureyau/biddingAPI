@@ -10,6 +10,15 @@ async function addBid(Model, body) {
       typeof body.meaning !== 'string' || !body.meaning.trim()) {
     throw new BidError(400, 'Enter a bid and an explanation.')
   }
+  if (body.previous_seq.some(id => typeof id !== 'string' ||
+      (id !== 'p' && !/^[a-f0-9]{24}$/i.test(id)))) {
+    throw new BidError(400, 'Invalid previous bid ID.')
+  }
+  for (const field of ['fv', 'uf', 'vul', 'non_vul']) {
+    if (body[field] !== undefined && typeof body[field] !== 'boolean') {
+      throw new BidError(400, 'Bid settings must be boolean.')
+    }
+  }
   const bidName = body.bidName.trim().toLowerCase()
   if (!/^[1-7][cdhsn]$/.test(bidName)) throw new BidError(400, 'Invalid bid name.')
 
@@ -22,16 +31,25 @@ async function addBid(Model, body) {
       for (const [i, id] of previous.entries()) if (id === 'p') previous[i] = pass._id
     }
     let parent
-    for (const id of [...previous].reverse()) {
-      const bid = await Model.findById(id).session(session)
+    const bids = previous.length ? await Model.find({ _id: { $in: previous } }).session(session) : []
+    const byId = new Map(bids.map(bid => [String(bid._id), bid]))
+    const visited = new Set()
+    for (const id of previous) {
+      const key = String(id).toLowerCase()
+      const bid = byId.get(key)
       if (!bid) throw new BidError(404, 'Previous bid not found. Reload the sequence.')
-      if (!bid.universal) {
-        parent = bid
-        break
-      }
+      if (bid.universal) continue
+      const linked = parent ? parent.response.some(ref => String(ref) === key) : !bid.previous_seq?.length
+      if (!linked || visited.has(key)) throw new BidError(400, 'Invalid bid sequence.')
+      visited.add(key)
+      parent = bid
     }
     if (!parent && previous.length) {
       throw new BidError(400, 'Select an opening bid before adding a response.')
+    }
+    const rank = name => Number(name[0]) * 5 + 'cdhsn'.indexOf(name[1])
+    if (/^[1-7][cdhsn]$/i.test(parent?.bidName) && rank(bidName) <= rank(parent.bidName.toLowerCase())) {
+      throw new BidError(400, 'The bid must be larger than the current bid.')
     }
     const siblings = parent ? { _id: { $in: parent.response } } :
       { $or: [{ previous_seq: { $exists: false } }, { previous_seq: { $size: 0 } }] }
